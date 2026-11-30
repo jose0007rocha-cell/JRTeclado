@@ -7,9 +7,11 @@ import android.view.inputmethod.InputMethodManager;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class EditorTemaActivity extends BaseTela {
@@ -43,8 +45,20 @@ public class EditorTemaActivity extends BaseTela {
         return l;
     }
 
+    /** Mantem a tela exatamente onde estava (o Android as vezes rola para o topo ao mostrar o teclado). */
+    void manterRolagem(final int y) {
+        final ScrollView sv = (ScrollView) col.getParent();
+        int[] atrasos = {0, 80, 250, 600};
+        for (int d : atrasos) {
+            sv.postDelayed(new Runnable() {
+                @Override public void run() { sv.scrollTo(0, y); }
+            }, d);
+        }
+    }
+
     void alternarPrevia() {
         if (t == null || ponte == null) return;
+        final int yRolagem = ((ScrollView) col.getParent()).getScrollY();
         previaAtiva = !previaAtiva;
         iconeTeclado.setSel(previaAtiva);
         final InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -55,6 +69,7 @@ public class EditorTemaActivity extends BaseTela {
         } else {
             limparPrevia();
         }
+        manterRolagem(yRolagem);
     }
 
     void limparPrevia() {
@@ -106,8 +121,9 @@ public class EditorTemaActivity extends BaseTela {
         if (t == null) return;
         ponte = new EditText(this);
         ponte.setBackground(null);
-        ponte.setLayoutParams(new LinearLayout.LayoutParams(1, 1));
-        col.addView(ponte);
+        // fica FORA da rolagem, para a tela nao voltar ao topo quando o teclado de teste aparece
+        ViewGroup raizTela = (ViewGroup) ((View) col.getParent()).getParent();
+        raizTela.addView(ponte, new LinearLayout.LayoutParams(1, 1));
         previewHolder = new FrameLayout(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));

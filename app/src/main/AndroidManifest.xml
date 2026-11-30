@@ -16,9 +16,6 @@
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
         <activity android:name=".TemasActivity" android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-        <activity android:name=".EditarClipActivity" android:exported="false"
-            android:excludeFromRecents="true"
-            android:windowSoftInputMode="stateVisible|adjustResize"/>
         <activity android:name=".EditorTemaActivity" android:exported="false"
             android:windowSoftInputMode="adjustPan"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
