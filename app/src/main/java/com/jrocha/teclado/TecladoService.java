@@ -323,7 +323,7 @@ public class TecladoService extends InputMethodService {
         box.setBackground(bgd);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(8), dp(4), dp(8), dp(6));
+        col.setPadding(0, dp(4), 0, 0); // teclas chegam mais perto das bordas do balao
         final int[] pos = {sp.getInt("fx", dp(20)), sp.getInt("fy", dp(80))};
         final float[] last = new float[2];
         col.setOnTouchListener((v, e) -> {
@@ -976,6 +976,7 @@ public class TecladoService extends InputMethodService {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
+        if (flutuante) l.setPadding(0, dp(8), 0, 0); // desce um pouco o ⌄ no teclado flutuante
         View esconder = icone(5, false, 1f, v -> requestHideSelf(0));
         esconder.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(34)));
         l.addView(esconder);
