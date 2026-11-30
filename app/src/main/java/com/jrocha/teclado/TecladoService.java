@@ -258,6 +258,8 @@ public class TecladoService extends InputMethodService {
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         ei = info;
+        icEdicao = null;
+        edView = null;
         ativo = true;
         if (spell == null) h.postDelayed(spellInitRun, 1500);
         modoSug = false;
@@ -564,11 +566,7 @@ public class TecladoService extends InputMethodService {
         m.addView(itemMenuClip("Editar", v -> {
             clipOverlay.removeAllViews();
             clipOverlay.setClickable(false);
-            Intent i = new Intent(this, EditarClipActivity.class);
-            i.putExtra("texto", texto);
-            i.putExtra("salvo", salvo);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
+            edIniciar(texto, salvo);
         }));
         m.addView(itemMenuClip("Excluir", v -> {
             if (salvo) {
@@ -730,6 +728,141 @@ public class TecladoService extends InputMethodService {
         return wrap;
     }
 
+    // ---------- edicao de texto dentro do teclado (balao acima das teclas) ----------
+    EditorTextoIC icEdicao;
+    String edOriginal = "";
+    boolean edSalvo = false;
+    TextView edView;
+    ScrollView edScroll;
+    float edTx, edTy;
+
+    @Override public InputConnection getCurrentInputConnection() {
+        return icEdicao != null ? icEdicao : super.getCurrentInputConnection();
+    }
+
+    void edIniciar(String texto, boolean salvo) {
+        icEdicao = new EditorTextoIC(this, texto);
+        icEdicao.aoMudar = new Runnable() {
+            @Override public void run() { atualizarEd(); }
+        };
+        edOriginal = texto;
+        edSalvo = salvo;
+        modo = 0;
+        render();
+    }
+
+    void edFechar() {
+        icEdicao = null;
+        edView = null;
+        edScroll = null;
+        modo = 4;
+        render();
+    }
+
+    void edSalvar() {
+        if (icEdicao == null) return;
+        String novo = icEdicao.texto();
+        if (novo.trim().isEmpty()) {
+            Toast.makeText(this, "O texto não pode ficar vazio", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (edSalvo) {
+            List<String> l = salvos();
+            int i = l.indexOf(edOriginal);
+            if (i >= 0) l.set(i, novo); else l.add(0, novo);
+            gravarSalvos(l);
+        } else {
+            trocarClip(edOriginal, novo);
+        }
+        edFechar();
+    }
+
+    TextView botaoEd(String texto, View.OnClickListener ck) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(13);
+        t.setTextColor(tema.funcao.texto);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(14), dp(7), dp(14), dp(7));
+        t.setBackground(new TeclaDrawable(tema, tema.funcao, getResources().getDisplayMetrics().density).maxRaio(100).fixa());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(6);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> { feedback(v); ck.onClick(v); });
+        return t;
+    }
+
+    View construirBalaoEd() {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = tema.fundo();
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Tema.comAlpha(tema.accent, 140));
+        b.setBackground(bg);
+        b.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(-1, -2);
+        lpb.setMargins(dp(2), dp(2), dp(2), dp(6));
+        b.setLayoutParams(lpb);
+
+        LinearLayout topo = new LinearLayout(this);
+        topo.setOrientation(LinearLayout.HORIZONTAL);
+        topo.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tit = new TextView(this);
+        tit.setText("Editar texto");
+        tit.setTextSize(15);
+        tit.setTextColor(tema.barraTexto);
+        topo.addView(tit, new LinearLayout.LayoutParams(0, -2, 1f));
+        topo.addView(botaoEd("Cancelar", v -> edFechar()));
+        topo.addView(botaoEd("Salvar", v -> edSalvar()));
+        b.addView(topo);
+
+        edScroll = new ScrollView(this);
+        edScroll.setVerticalScrollBarEnabled(false);
+        edView = new TextView(this);
+        edView.setTextColor(tema.principal.texto);
+        edView.setTextSize(15);
+        edView.setPadding(dp(10), dp(8), dp(10), dp(8));
+        edView.setBackground(new TeclaDrawable(tema, tema.principal, getResources().getDisplayMetrics().density).maxRaio(14).fixa());
+        edView.setOnTouchListener((v, e) -> { edTx = e.getX(); edTy = e.getY(); return false; });
+        edView.setOnClickListener(v -> edTocar());
+        edScroll.addView(edView, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lps = new LinearLayout.LayoutParams(-1, dp(86));
+        lps.topMargin = dp(6);
+        b.addView(edScroll, lps);
+        atualizarEd();
+        return b;
+    }
+
+    void atualizarEd() {
+        if (icEdicao == null || edView == null) return;
+        String txt = icEdicao.texto();
+        int pos = Math.max(0, Math.min(txt.length(), icEdicao.cursor()));
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        sb.append(txt, 0, pos);
+        final int ini = sb.length();
+        sb.append('|');
+        sb.setSpan(new android.text.style.ForegroundColorSpan(tema.accent), ini, ini + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), ini, ini + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append(txt, pos, txt.length());
+        edView.setText(sb);
+        edView.post(new Runnable() {
+            @Override public void run() {
+                android.text.Layout l = edView == null ? null : edView.getLayout();
+                if (l != null && edScroll != null) {
+                    int y = l.getLineTop(l.getLineForOffset(Math.min(ini, edView.getText().length())));
+                    edScroll.scrollTo(0, Math.max(0, y - dp(12)));
+                }
+            }
+        });
+    }
+
+    void edTocar() {
+        if (icEdicao == null || edView == null || edView.getLayout() == null) return;
+        int off = edView.getOffsetForPosition(edTx, edTy);
+        int cur = icEdicao.cursor();
+        icEdicao.moverCursor(off <= cur ? off : off - 1);
+    }
+
     FrameLayout construirTeclado() {
         if (modo == 4) return construirPainelClipboard();
         FrameLayout wrap = new FrameLayout(this);
@@ -738,6 +871,7 @@ public class TecladoService extends InputMethodService {
         if (flutuante) root.setBackgroundColor(Color.TRANSPARENT);
         else root.setBackground(fundoGeral());
         root.setPadding(dp(3), dp(3), dp(3), dp(sp.getInt("margem", 6)));
+        if (icEdicao != null) root.addView(construirBalaoEd());
         root.addView(barraTopo());
         if (modo == 0) letras(root);
         else if (modo == 3) emojis(root);
