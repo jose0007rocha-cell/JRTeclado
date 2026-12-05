@@ -2007,6 +2007,19 @@ public class TecladoService extends InputMethodService {
         }
     }
 
+    /** Chamado apos restaurar um backup ou os padroes: recarrega o que o teclado guarda na memoria. */
+    public void recarregarTudo() {
+        h.post(new Runnable() {
+            @Override public void run() {
+                clipsIgnorados.clear();
+                clips.clear();
+                carregarAprendidas();
+                carregarPrefs();
+                atualizarPorPrefs();
+            }
+        });
+    }
+
     void atualizarPorPrefs() {
         if (!ativo || host == null) return;
         boolean antes = flutuante;

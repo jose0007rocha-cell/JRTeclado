@@ -40,6 +40,7 @@ public class SettingsActivity extends BaseTela {
         Ui.add(c2, Ui.item(this, "Teclado flutuante", "Ativar, tamanho e posição", sub("flutuante")));
         String[] nomesModo = {"Usar do sistema", "Claro", "Escuro"};
         Ui.add(c2, Ui.item(this, "Modo do aplicativo", nomesModo[Math.max(0, Math.min(2, sp.getInt("modo_app", 0)))], sub("modo")));
+        Ui.add(c2, Ui.item(this, "Backup e restauração", "Fazer backup ou restaurar as configurações do JR Teclado ou redefinir para o padrão", sub("backup")));
         col.addView(c2);
 
         col.addView(Ui.secao(this, "Teste"));

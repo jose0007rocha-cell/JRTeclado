@@ -119,6 +119,17 @@ public class IconeView extends View {
                 c.drawPath(path, p);
                 break;
             }
+            case 11: {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2 * d);
+                c.drawLine(cx + 7 * d, cy - 7 * d, cx - 7 * d, cy, p);
+                c.drawLine(cx - 7 * d, cy, cx + 7 * d, cy + 7 * d, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx + 7 * d, cy - 7 * d, 3.2f * d, p);
+                c.drawCircle(cx - 7 * d, cy, 3.2f * d, p);
+                c.drawCircle(cx + 7 * d, cy + 7 * d, 3.2f * d, p);
+                break;
+            }
             case 9: {
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(2 * d);

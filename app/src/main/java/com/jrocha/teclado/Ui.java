@@ -131,6 +131,23 @@ public class Ui {
         return l;
     }
 
+    public static View itemComIcone(Context c, String titulo, String sub, View icone, View.OnClickListener ck) {
+        LinearLayout l = linhaBase(c);
+        l.addView(textos(c, titulo, sub), new LinearLayout.LayoutParams(0, -2, 1f));
+        l.addView(icone, new LinearLayout.LayoutParams(dp(c, 30), dp(c, 30)));
+        l.setOnClickListener(ck);
+        return l;
+    }
+
+    /** Item com um icone de acao no lugar da seta (ex.: compartilhar). */
+    public static View itemAcao(Context c, String titulo, String sub, View icone, View.OnClickListener ck) {
+        LinearLayout l = linhaBase(c);
+        l.addView(textos(c, titulo, sub), new LinearLayout.LayoutParams(0, -2, 1f));
+        l.addView(icone, new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)));
+        l.setOnClickListener(ck);
+        return l;
+    }
+
     public static View switchItem(Context c, String titulo, String sub, boolean on, final OnBool ob) {
         LinearLayout l = linhaBase(c);
         l.addView(textos(c, titulo, sub), new LinearLayout.LayoutParams(0, -2, 1f));

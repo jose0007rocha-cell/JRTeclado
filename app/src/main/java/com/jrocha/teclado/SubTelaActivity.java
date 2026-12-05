@@ -1,14 +1,19 @@
 package com.jrocha.teclado;
 
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 public class SubTelaActivity extends BaseTela {
     String tela = "aparencia";
@@ -26,6 +31,7 @@ public class SubTelaActivity extends BaseTela {
             case "barra": return "Barra superior";
             case "gestos": return "Gestos";
             case "modo": return "Modo do aplicativo";
+            case "backup": return "Backup e restauração";
             case "fonte": return "Fontes e estilo do texto";
             case "flutuante": return "Teclado flutuante";
             default: return "Aparência";
@@ -71,6 +77,19 @@ public class SubTelaActivity extends BaseTela {
                     sp.edit().remove("aprendidas").apply();
                     android.widget.Toast.makeText(this, "Palavras aprendidas apagadas", android.widget.Toast.LENGTH_SHORT).show();
                 }));
+                break;
+            }
+            case "backup": {
+                Ui.add(c, Ui.item(this, "Backup", "Salvar as suas configurações atuais", v -> criarBackup()));
+                IconeView icCompartilhar = new IconeView(this, 11, Ui.ACC, false);
+                Ui.add(c, Ui.itemAcao(this, "Compartilhar um backup",
+                    "Criar e compartilhar um backup em uma única etapa. O backup não será salvo localmente.",
+                    icCompartilhar, v -> compartilharBackup()));
+                Ui.add(c, Ui.item(this, "Restaurar backup", "Desfazer para uma configuração anterior", v -> escolher(4)));
+                col.addView(c);
+                c = Ui.cartao(this);
+                Ui.add(c, Ui.item(this, "Início rápido", "Reiniciar o processo de configuração inicial", v -> inicioRapido()));
+                Ui.add(c, Ui.item(this, "Restaurar padrões", "Remover personalizações e começar do zero", v -> confirmarPadroes()));
                 break;
             }
             case "modo": {
@@ -134,10 +153,127 @@ public class SubTelaActivity extends BaseTela {
         col.addView(c);
     }
 
+    android.app.AlertDialog.Builder dialogo() {
+        return new android.app.AlertDialog.Builder(this, Ui.escuro ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    }
+
+    void compartilharBackup() {
+        try {
+            File f = Backup.exportarParaCache(this);
+            Uri uri = Uri.parse("content://" + BackupProvider.AUTORIDADE + "/" + Uri.encode(f.getName()));
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.putExtra(Intent.EXTRA_SUBJECT, f.getName());
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, "Compartilhar backup"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Não foi possível criar o backup para compartilhar", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    void inicioRapido() {
+        sp.edit().putBoolean("inicio_passo2", true).apply();
+        Toast.makeText(this, "Passo 1: ative o JR Teclado. Depois escolha-o na janela que vai abrir.", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (tela.equals("backup") && sp.getBoolean("inicio_passo2", false)) {
+            sp.edit().putBoolean("inicio_passo2", false).apply();
+            getWindow().getDecorView().postDelayed(new Runnable() {
+                @Override public void run() {
+                    ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showInputMethodPicker();
+                }
+            }, 400);
+        }
+    }
+
+    void confirmarPadroes() {
+        new android.app.AlertDialog.Builder(this, Ui.escuro ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Restaurar padrões?")
+            .setMessage("Isto apaga os temas criados, os textos salvos, as palavras aprendidas, a fonte e o som personalizados e todos os ajustes. Faça um backup antes se quiser guardar tudo.")
+            .setPositiveButton("Restaurar padrões", (d, w) -> {
+                Backup.restaurarPadroes(this);
+                if (TecladoService.instancia != null) TecladoService.instancia.recarregarTudo();
+                Toast.makeText(this, "Configurações restauradas para o padrão", Toast.LENGTH_LONG).show();
+                recreate();
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    void criarBackup() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, Backup.nomeSugerido());
+        startActivityForResult(i, 3);
+    }
+
+    void gravarBackup(Uri uri) {
+        try {
+            String json = Backup.exportar(this);
+            OutputStream out = getContentResolver().openOutputStream(uri, "wt");
+            try { out.write(json.getBytes("UTF-8")); } finally { out.close(); }
+            Toast.makeText(this, "Backup salvo", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Não foi possível salvar o backup", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    void confirmarRestauracao(Uri uri) {
+        String lido = null;
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            try {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                long total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    bo.write(buf, 0, n);
+                    total += n;
+                    if (total > 40L * 1024 * 1024) throw new Exception("arquivo grande demais");
+                }
+                lido = bo.toString("UTF-8");
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Não foi possível ler o arquivo", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String dados = lido;
+        new android.app.AlertDialog.Builder(this, Ui.escuro ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Restaurar backup?")
+            .setMessage("Isto substitui as configurações atuais: temas, textos salvos, palavras aprendidas e ajustes.")
+            .setPositiveButton("Restaurar", (d, w) -> {
+                try {
+                    String resumo = Backup.importar(this, dados);
+                    if (TecladoService.instancia != null) TecladoService.instancia.recarregarTudo();
+                    Toast.makeText(this, "Restaurado: " + resumo, Toast.LENGTH_LONG).show();
+                    recreate();
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    Toast.makeText(this, (m != null && m.startsWith("Este arquivo")) ? m : "Backup inválido ou corrompido",
+                        Toast.LENGTH_LONG).show();
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (req == 3) { gravarBackup(uri); return; }
+        if (req == 4) { confirmarRestauracao(uri); return; }
         String nome = (req == 1) ? "fonte_custom" : "som_custom";
         try (InputStream in = getContentResolver().openInputStream(uri);
              FileOutputStream out = new FileOutputStream(new File(getFilesDir(), nome))) {
