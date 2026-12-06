@@ -870,7 +870,7 @@ public class TecladoService extends InputMethodService {
         root.setOrientation(LinearLayout.VERTICAL);
         if (flutuante) root.setBackgroundColor(Color.TRANSPARENT);
         else root.setBackground(fundoGeral());
-        root.setPadding(dp(3), dp(3), dp(3), dp(sp.getInt("margem", 6)));
+        root.setPadding(dp(3), dp(3), dp(3), flutuante ? dp(2) : dp(sp.getInt("margem", 6)));
         if (icEdicao != null) root.addView(construirBalaoEd());
         root.addView(barraTopo());
         if (modo == 0) letras(root);
@@ -976,9 +976,8 @@ public class TecladoService extends InputMethodService {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
-        if (flutuante) l.setPadding(0, dp(8), 0, 0); // desce um pouco o ⌄ no teclado flutuante
         View esconder = icone(5, false, 1f, v -> requestHideSelf(0));
-        esconder.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(34)));
+        esconder.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(flutuante ? 28 : 34)));
         l.addView(esconder);
         return l;
     }
@@ -1195,18 +1194,135 @@ public class TecladoService extends InputMethodService {
         return tecla(String.valueOf(c), null, 1f, tema.principal, v -> digitar(String.valueOf(c)));
     }
 
-    void emojis(LinearLayout root) {
-        for (int r = 0; r < 4; r++) {
-            LinearLayout l = linha();
-            for (int c = 0; c < 8; c++) {
-                final String e = EMOJIS[r * 8 + c];
-                l.addView(tecla(e, null, 1f, tema.principal, v -> {
-                    InputConnection ic = getCurrentInputConnection();
-                    if (ic != null) ic.commitText(e, 1);
-                }));
+    // ---------- emojis (fonte padrao do Android, com categorias e recentes) ----------
+    static ArrayList<String> emoNomes;
+    static ArrayList<ArrayList<String>> emoLista;
+    static final String[] EMO_ABAS = {"🕘", "😀", "🐻", "🍔", "🌍", "⚽", "💡", "❤️", "🏁"};
+    int emojiCat = 1;
+
+    void carregarEmojis() {
+        if (emoNomes != null) return;
+        ArrayList<String> nomes = new ArrayList<>();
+        ArrayList<ArrayList<String>> listas = new ArrayList<>();
+        android.graphics.Paint pt = new android.graphics.Paint();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getResources().openRawResource(R.raw.emojis), "UTF-8"))) {
+            String ln;
+            ArrayList<String> atual = null;
+            while ((ln = r.readLine()) != null) {
+                ln = ln.trim();
+                if (ln.isEmpty()) continue;
+                if (ln.startsWith("@")) {
+                    nomes.add(ln.substring(1));
+                    atual = new ArrayList<>();
+                    listas.add(atual);
+                } else if (atual != null) {
+                    for (String e : ln.split("\\s+")) {
+                        // so mostra emojis que o Android do aparelho consegue desenhar (evita quadradinhos)
+                        if (!e.isEmpty() && (Build.VERSION.SDK_INT < 23 || pt.hasGlyph(e))) atual.add(e);
+                    }
+                }
             }
-            root.addView(l);
+        } catch (Exception e) { }
+        emoNomes = nomes;
+        emoLista = listas;
+    }
+
+    ArrayList<String> emojisRecentes() {
+        ArrayList<String> l = new ArrayList<>();
+        String t = sp.getString("emoji_recentes", "");
+        if (!t.isEmpty()) for (String e : t.split(" ")) if (!e.isEmpty()) l.add(e);
+        return l;
+    }
+
+    void emojiUsado(String e) {
+        ArrayList<String> l = emojisRecentes();
+        l.remove(e);
+        l.add(0, e);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < l.size() && i < 32; i++) { if (i > 0) sb.append(' '); sb.append(l.get(i)); }
+        sp.edit().putString("emoji_recentes", sb.toString()).apply();
+    }
+
+    TextView emojiTexto(String e, float sz) {
+        TextView t = new TextView(this);
+        t.setText(e);
+        t.setTypeface(Typeface.DEFAULT); // fonte do sistema: emojis coloridos padrao do Android
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sz);
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    void emojis(LinearLayout root) {
+        carregarEmojis();
+        int altTecla = (int) (dp(sp.getInt("altura", 48)) * escH);
+        // abas das categorias
+        LinearLayout abas = new LinearLayout(this);
+        abas.setOrientation(LinearLayout.HORIZONTAL);
+        abas.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(38)));
+        for (int i = 0; i < EMO_ABAS.length; i++) {
+            final int idx = i;
+            TextView t = emojiTexto(EMO_ABAS[i], 18);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+            t.setAlpha(idx == emojiCat ? 1f : 0.5f);
+            if (idx == emojiCat) {
+                GradientDrawable b = new GradientDrawable();
+                b.setCornerRadius(dp(10));
+                b.setColor(Tema.comAlpha(tema.accent, 60));
+                t.setBackground(b);
+            }
+            t.setOnClickListener(v -> { feedback(v); emojiCat = idx; render(); });
+            abas.addView(t);
         }
+        root.addView(abas);
+
+        ArrayList<String> itens;
+        if (emojiCat == 0) itens = emojisRecentes();
+        else if (emojiCat - 1 < emoLista.size()) itens = emoLista.get(emojiCat - 1);
+        else itens = new ArrayList<>();
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout grade = new LinearLayout(this);
+        grade.setOrientation(LinearLayout.VERTICAL);
+        if (itens.isEmpty()) {
+            TextView vazio = new TextView(this);
+            vazio.setText("Os emojis que você usar aparecem aqui.");
+            vazio.setTextColor(Tema.comAlpha(tema.barraTexto, 200));
+            vazio.setGravity(Gravity.CENTER);
+            vazio.setPadding(dp(12), dp(24), dp(12), dp(24));
+            grade.addView(vazio);
+        }
+        final int COLS = 8;
+        float sz = 24 * escW;
+        for (int i = 0; i < itens.size(); i += COLS) {
+            LinearLayout l = new LinearLayout(this);
+            l.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < COLS; c++) {
+                int k = i + c;
+                if (k < itens.size()) {
+                    final String e = itens.get(k);
+                    TextView t = emojiTexto(e, sz);
+                    t.setLayoutParams(new LinearLayout.LayoutParams(0, (int) (altTecla * 0.95f), 1f));
+                    t.setOnClickListener(v -> {
+                        feedback(v);
+                        InputConnection ic = getCurrentInputConnection();
+                        if (ic != null) ic.commitText(e, 1);
+                        emojiUsado(e);
+                    });
+                    l.addView(t);
+                } else {
+                    l.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+            grade.addView(l);
+        }
+        sv.addView(grade, new ViewGroup.LayoutParams(-1, -2));
+        root.addView(sv, new LinearLayout.LayoutParams(-1, (int) (altTecla * 3.6f)));
+
         LinearLayout l = linha();
         l.addView(tecla("ABC", null, 2f, tema.funcao, v -> { modo = 0; render(); }));
         l.addView(tecla("espaço", null, 4f, tema.espaco, v -> digitar(" ")));
