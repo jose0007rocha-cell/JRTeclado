@@ -870,7 +870,7 @@ public class TecladoService extends InputMethodService {
         root.setOrientation(LinearLayout.VERTICAL);
         if (flutuante) root.setBackgroundColor(Color.TRANSPARENT);
         else root.setBackground(fundoGeral());
-        root.setPadding(dp(3), dp(3), dp(3), flutuante ? dp(2) : dp(sp.getInt("margem", 6)));
+        root.setPadding(dp(3), dp(3), dp(3), flutuante ? 0 : dp(sp.getInt("margem", 6)));
         if (icEdicao != null) root.addView(construirBalaoEd());
         root.addView(barraTopo());
         if (modo == 0) letras(root);
@@ -977,7 +977,7 @@ public class TecladoService extends InputMethodService {
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         View esconder = icone(5, false, 1f, v -> requestHideSelf(0));
-        esconder.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(flutuante ? 28 : 34)));
+        esconder.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(flutuante ? 16 : 34)));
         l.addView(esconder);
         return l;
     }
