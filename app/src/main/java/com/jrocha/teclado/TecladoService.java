@@ -1049,7 +1049,13 @@ public class TecladoService extends InputMethodService {
         View k = tecla(rot0, dica, 1f, tema.principal, v -> digitar(String.valueOf(c)));
         if (pop) {
             if (acentosDe(c).length() > 0 || dica != null)
-                k.setOnLongClickListener(v -> { feedback(v); abrirOpcoes(v, opcoes(c, dicaF)); return true; });
+                k.setOnLongClickListener(v -> {
+                    feedback(v);
+                    List<String> o = opcoes(c, dicaF);
+                    if (o.size() == 1) { esconderBolha(); digitar(o.get(0)); }
+                    else abrirOpcoes(v, o);
+                    return true;
+                });
         } else if (dica != null) {
             k.setOnLongClickListener(v -> { feedback(v); digitar(dicaF); return true; });
         }
@@ -1884,12 +1890,7 @@ public class TecladoService extends InputMethodService {
                     float dx = e.getRawX() - swX, dy = e.getRawY() - swY;
                     float lim = dp(16);
                     if (dx * dx + dy * dy < lim * lim) return false;
-                    if (opcoesView != null) {
-                        int[] kp = new int[2];
-                        v.getLocationOnScreen(kp);
-                        if (e.getRawY() < kp[1] - dp(2)) return false;
-                        fecharOpcoes();
-                    }
+                    if (opcoesView != null) return false; // popup de simbolos aberto: o dedo escolhe o simbolo
                     iniciarDeslize(v);
                 }
                 acompanharDeslize(e);
@@ -2069,21 +2070,31 @@ public class TecladoService extends InputMethodService {
         overlay.addView(row, lp);
         opcoesView = row;
         opcSel = -1;
+        opcX = ultX; opcY = ultY; opcMov = false;
         h.postDelayed(fecharOpcoesRun, 3500);
     }
 
+    float opcX, opcY, ultX, ultY;
+    boolean opcMov;
+
     void deslizarOpcoes(View key, MotionEvent e) {
         if (opcoesView == null) return;
-        int[] k = new int[2];
-        key.getLocationOnScreen(k);
+        float dx = e.getRawX() - opcX, dy = e.getRawY() - opcY;
         int sel = -1;
-        if (e.getRawY() < k[1] + dp(6)) {
-            for (int i = 0; i < opcoesView.getChildCount(); i++) {
-                View c = opcoesView.getChildAt(i);
-                int[] p = new int[2];
-                c.getLocationOnScreen(p);
-                if (e.getRawX() >= p[0] && e.getRawX() < p[0] + c.getWidth()) { sel = i; break; }
+        if (opcMov || dx * dx + dy * dy > dp(10) * dp(10)) {
+            opcMov = true;
+            int n = opcoesView.getChildCount();
+            if (n > 0) {
+                sel = n - 1;
+                for (int i = 0; i < n; i++) {
+                    View c = opcoesView.getChildAt(i);
+                    int[] p = new int[2];
+                    c.getLocationOnScreen(p);
+                    if (e.getRawX() < p[0] + c.getWidth()) { sel = i; break; }
+                }
             }
+            h.removeCallbacks(fecharOpcoesRun);
+            h.postDelayed(fecharOpcoesRun, 3500);
         }
         if (sel != opcSel) {
             opcSel = sel;
@@ -2102,6 +2113,7 @@ public class TecladoService extends InputMethodService {
     }
 
     void toqueLetra(View v, MotionEvent e, String rotulo, boolean pop) {
+        ultX = e.getRawX(); ultY = e.getRawY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 fecharOpcoes();
