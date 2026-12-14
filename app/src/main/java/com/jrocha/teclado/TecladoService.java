@@ -429,7 +429,7 @@ public class TecladoService extends InputMethodService {
     }
 
     // ---------- area de transferencia em balao ----------
-    int abaClip = 0; // 0 recentes, 1 salvos
+    int abaClip = 0; // 0 recentes, 1 salvos, 2 area de transferencia (o que esta copiado agora)
     FrameLayout clipOverlay;
 
     List<String> salvos() {
@@ -656,20 +656,33 @@ public class TecladoService extends InputMethodService {
         voltar.setPadding(dp(8), dp(4), dp(14), dp(4));
         voltar.setOnClickListener(v -> { feedback(v); modo = 0; render(); });
         topo.addView(voltar);
-        topo.addView(abaClipView("recentes", 0));
-        topo.addView(abaClipView("salvos", 1));
-        topo.addView(espaco(1f));
+        final android.widget.HorizontalScrollView abasScroll = new android.widget.HorizontalScrollView(this);
+        abasScroll.setHorizontalScrollBarEnabled(false);
+        abasScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout abasLin = new LinearLayout(this);
+        abasLin.setOrientation(LinearLayout.HORIZONTAL);
+        abasLin.setGravity(Gravity.CENTER_VERTICAL);
+        abasLin.addView(abaClipView("recentes", 0));
+        abasLin.addView(abaClipView("salvos", 1));
+        abasLin.addView(abaClipView("área de transferência", 2));
+        abasScroll.addView(abasLin, new FrameLayout.LayoutParams(-2, -1));
+        topo.addView(abasScroll, new LinearLayout.LayoutParams(0, -1, 1f));
+        if (abaClip == 2) abasScroll.post(new Runnable() {
+            @Override public void run() { abasScroll.fullScroll(View.FOCUS_RIGHT); }
+        });
         IconeView lixo = new IconeView(this, 9, tema.barraTexto, false);
         lixo.setEscala(0.85f);
         lixo.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(40)));
         lixo.setOnClickListener(v -> {
             feedback(v);
+            String atual = textoDoClipSistema();
+            if (!atual.isEmpty()) clipsIgnorados.add(atual);
             clipsIgnorados.addAll(clips);
             clips.clear(); // apaga so os recentes; os salvos nao sao apagados aqui
             limparClipSistema();
             render();
         });
-        lixo.setVisibility(abaClip == 0 ? View.VISIBLE : View.INVISIBLE);
+        lixo.setVisibility(abaClip != 1 ? View.VISIBLE : View.INVISIBLE);
         topo.addView(lixo);
         painel.addView(topo, new LinearLayout.LayoutParams(-1, dp(46)));
 
@@ -689,6 +702,22 @@ public class TecladoService extends InputMethodService {
             lista.addView(rot);
             if (sal.isEmpty()) lista.addView(cartaoVazioClip("Adicione suas entradas ou salve textos recentes aqui"));
             else adicionarGradeClip(lista, sal, true);
+        } else if (abaClip == 2) {
+            // o que esta na area de transferencia do Android agora
+            String atual = textoDoClipSistema();
+            if (atual.trim().isEmpty()) {
+                lista.addView(cartaoVazioClip("A área de transferência está vazia. Copie um texto e ele aparece aqui."));
+            } else {
+                TextView rot = new TextView(this);
+                rot.setText("COPIADO AGORA");
+                rot.setTextSize(13);
+                rot.setTextColor(tema.barraTexto);
+                rot.setPadding(dp(6), dp(6), 0, dp(4));
+                lista.addView(rot);
+                List<String> um = new ArrayList<>();
+                um.add(atual);
+                adicionarGradeClip(lista, um, false);
+            }
         } else {
             if (sal.isEmpty()) lista.addView(cartaoVazioClip("Adicione suas entradas ou salve textos recentes aqui"));
             else adicionarGradeClip(lista, sal, true);
