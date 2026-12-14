@@ -136,6 +136,7 @@ public class TecladoService extends InputMethodService {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .build();
         cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        carregarClips();
         try {
             cm.addPrimaryClipChangedListener(new ClipboardManager.OnPrimaryClipChangedListener() {
                 @Override public void onPrimaryClipChanged() { clipsIgnorados.clear(); capturarClip(); }
@@ -191,6 +192,22 @@ public class TecladoService extends InputMethodService {
     // textos que o usuario excluiu: nao voltam enquanto nao houver uma nova copia
     final java.util.HashSet<String> clipsIgnorados = new java.util.HashSet<>();
 
+    static final int MAX_CLIPS = 200;
+
+    void carregarClips() {
+        clips.clear();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(sp.getString("clip_recentes", "[]"));
+            for (int i = 0; i < a.length() && i < MAX_CLIPS; i++) clips.add(a.getString(i));
+        } catch (Exception e) { }
+    }
+
+    void gravarClips() {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (String t : clips) a.put(t);
+        sp.edit().putString("clip_recentes", a.toString()).apply();
+    }
+
     void capturarClip() {
         try {
             ClipData d = cm.getPrimaryClip();
@@ -202,7 +219,8 @@ public class TecladoService extends InputMethodService {
             if (clipsIgnorados.contains(t)) return;
             clips.remove(t);
             clips.add(0, t);
-            while (clips.size() > 15) clips.remove(clips.size() - 1);
+            while (clips.size() > MAX_CLIPS) clips.remove(clips.size() - 1);
+            gravarClips();
         } catch (Exception e) { }
     }
 
@@ -429,7 +447,7 @@ public class TecladoService extends InputMethodService {
     }
 
     // ---------- area de transferencia em balao ----------
-    int abaClip = 0; // 0 recentes, 1 salvos, 2 area de transferencia (o que esta copiado agora)
+    int abaClip = 0; // 0 area de transferencia (tudo que foi copiado), 1 salvos
     FrameLayout clipOverlay;
 
     List<String> salvos() {
@@ -558,7 +576,7 @@ public class TecladoService extends InputMethodService {
                 List<String> l = salvos();
                 l.remove(texto);
                 l.add(0, texto);
-                while (l.size() > 30) l.remove(l.size() - 1);
+                while (l.size() > MAX_CLIPS) l.remove(l.size() - 1);
                 gravarSalvos(l);
                 render();
             }));
@@ -575,6 +593,7 @@ public class TecladoService extends InputMethodService {
                 gravarSalvos(l);
             } else {
                 clips.remove(texto);
+                gravarClips();
                 clipsIgnorados.add(texto);
                 if (texto.equals(textoDoClipSistema())) limparClipSistema();
             }
@@ -598,6 +617,7 @@ public class TecladoService extends InputMethodService {
         int i = clips.indexOf(antigo);
         clipsIgnorados.add(antigo);
         if (i >= 0) clips.set(i, novo); else clips.add(0, novo);
+        gravarClips();
         if (ativo && modo == 4) h.post(new Runnable() {
             @Override public void run() { render(); }
         });
@@ -619,7 +639,7 @@ public class TecladoService extends InputMethodService {
         List<String> l = salvos();
         l.remove(txt);
         l.add(0, txt);
-        while (l.size() > 30) l.remove(l.size() - 1);
+        while (l.size() > MAX_CLIPS) l.remove(l.size() - 1);
         gravarSalvos(l);
         Toast.makeText(this, "Salvo", Toast.LENGTH_SHORT).show();
         render();
@@ -662,12 +682,11 @@ public class TecladoService extends InputMethodService {
         LinearLayout abasLin = new LinearLayout(this);
         abasLin.setOrientation(LinearLayout.HORIZONTAL);
         abasLin.setGravity(Gravity.CENTER_VERTICAL);
-        abasLin.addView(abaClipView("recentes", 0));
+        abasLin.addView(abaClipView("área de transferência", 0));
         abasLin.addView(abaClipView("salvos", 1));
-        abasLin.addView(abaClipView("área de transferência", 2));
         abasScroll.addView(abasLin, new FrameLayout.LayoutParams(-2, -1));
         topo.addView(abasScroll, new LinearLayout.LayoutParams(0, -1, 1f));
-        if (abaClip == 2) abasScroll.post(new Runnable() {
+        if (abaClip == 1) abasScroll.post(new Runnable() {
             @Override public void run() { abasScroll.fullScroll(View.FOCUS_RIGHT); }
         });
         IconeView lixo = new IconeView(this, 9, tema.barraTexto, false);
@@ -678,11 +697,12 @@ public class TecladoService extends InputMethodService {
             String atual = textoDoClipSistema();
             if (!atual.isEmpty()) clipsIgnorados.add(atual);
             clipsIgnorados.addAll(clips);
-            clips.clear(); // apaga so os recentes; os salvos nao sao apagados aqui
+            clips.clear(); // apaga so os copiados; os salvos nao sao apagados aqui
+            gravarClips();
             limparClipSistema();
             render();
         });
-        lixo.setVisibility(abaClip != 1 ? View.VISIBLE : View.INVISIBLE);
+        lixo.setVisibility(abaClip == 0 ? View.VISIBLE : View.INVISIBLE);
         topo.addView(lixo);
         painel.addView(topo, new LinearLayout.LayoutParams(-1, dp(46)));
 
@@ -702,22 +722,6 @@ public class TecladoService extends InputMethodService {
             lista.addView(rot);
             if (sal.isEmpty()) lista.addView(cartaoVazioClip("Adicione suas entradas ou salve textos recentes aqui"));
             else adicionarGradeClip(lista, sal, true);
-        } else if (abaClip == 2) {
-            // o que esta na area de transferencia do Android agora
-            String atual = textoDoClipSistema();
-            if (atual.trim().isEmpty()) {
-                lista.addView(cartaoVazioClip("A área de transferência está vazia. Copie um texto e ele aparece aqui."));
-            } else {
-                TextView rot = new TextView(this);
-                rot.setText("COPIADO AGORA");
-                rot.setTextSize(13);
-                rot.setTextColor(tema.barraTexto);
-                rot.setPadding(dp(6), dp(6), 0, dp(4));
-                lista.addView(rot);
-                List<String> um = new ArrayList<>();
-                um.add(atual);
-                adicionarGradeClip(lista, um, false);
-            }
         } else {
             if (sal.isEmpty()) lista.addView(cartaoVazioClip("Adicione suas entradas ou salve textos recentes aqui"));
             else adicionarGradeClip(lista, sal, true);
@@ -1402,7 +1406,7 @@ public class TecladoService extends InputMethodService {
         root.addView(sv, new LinearLayout.LayoutParams(-1, alt));
         LinearLayout l = linha();
         l.addView(tecla("ABC", null, 2f, tema.funcao, v -> { modo = 0; render(); }));
-        l.addView(tecla("Limpar", null, 2f, tema.funcao, v -> { clips.clear(); render(); }));
+        l.addView(tecla("Limpar", null, 2f, tema.funcao, v -> { clips.clear(); gravarClips(); render(); }));
         l.addView(teclaApagar());
         root.addView(l);
     }
@@ -2169,7 +2173,7 @@ public class TecladoService extends InputMethodService {
         h.post(new Runnable() {
             @Override public void run() {
                 clipsIgnorados.clear();
-                clips.clear();
+                carregarClips();
                 carregarAprendidas();
                 carregarPrefs();
                 atualizarPorPrefs();
