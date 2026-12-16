@@ -508,9 +508,10 @@ public class TecladoService extends InputMethodService {
 
     View cartaoClip(final String texto, final boolean salvo) {
         FrameLayout f = new FrameLayout(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(96), 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); // altura se adapta ao texto
         lp.setMargins(dp(4), dp(4), dp(4), dp(4));
         f.setLayoutParams(lp);
+        f.setMinimumHeight(dp(44));
         f.setBackground(new TeclaDrawable(tema, tema.principal, getResources().getDisplayMetrics().density).maxRaio(16).fixa());
         TextView t = new TextView(this);
         t.setText(texto);
@@ -519,7 +520,7 @@ public class TecladoService extends InputMethodService {
         t.setTextColor(tema.principal.texto);
         t.setTextSize(14);
         t.setPadding(dp(10), dp(10), dp(26), dp(8));
-        f.addView(t, new FrameLayout.LayoutParams(-1, -1));
+        f.addView(t, new FrameLayout.LayoutParams(-1, -2));
         TextView mais = new TextView(this);
         mais.setText("⋮");
         mais.setTextSize(20);
@@ -538,20 +539,24 @@ public class TecladoService extends InputMethodService {
     }
 
     void adicionarGradeClip(LinearLayout lista, List<String> itens, boolean salvo) {
-        for (int i = 0; i < itens.size(); i += 2) {
-            LinearLayout linha = new LinearLayout(this);
-            linha.setOrientation(LinearLayout.HORIZONTAL);
-            for (int j = 0; j < 2; j++) {
-                if (i + j < itens.size()) {
-                    linha.addView(cartaoClip(itens.get(i + j), salvo));
-                } else {
-                    View vazio = new View(this);
-                    vazio.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-                    linha.addView(vazio);
-                }
-            }
-            lista.addView(linha, new LinearLayout.LayoutParams(-1, -2));
+        // duas colunas independentes: cada cartao tem a altura do seu texto (ate 4 linhas)
+        LinearLayout linha = new LinearLayout(this);
+        linha.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout[] col = new LinearLayout[2];
+        int[] alt = new int[2];
+        for (int c = 0; c < 2; c++) {
+            col[c] = new LinearLayout(this);
+            col[c].setOrientation(LinearLayout.VERTICAL);
+            linha.addView(col[c], new LinearLayout.LayoutParams(0, -2, 1f));
         }
+        for (String t : itens) {
+            int c = alt[1] < alt[0] ? 1 : 0; // coloca na coluna mais curta
+            col[c].addView(cartaoClip(t, salvo));
+            int linhas = 0;
+            for (String ln : t.split("\n", -1)) linhas += Math.max(1, (ln.length() + 17) / 18);
+            alt[c] += Math.min(4, linhas);
+        }
+        lista.addView(linha, new LinearLayout.LayoutParams(-1, -2));
     }
 
     TextView itemMenuClip(String s, View.OnClickListener ck) {
