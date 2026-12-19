@@ -279,6 +279,7 @@ public class TecladoService extends InputMethodService {
         icEdicao = null;
         edView = null;
         ativo = true;
+        if (!restarting) { modo = 0; emojiCat = 1; } // ao voltar a digitar, abre sempre no teclado de letras
         if (spell == null) h.postDelayed(spellInitRun, 1500);
         modoSug = false;
         ultimaCorrecao = null;
@@ -298,6 +299,8 @@ public class TecladoService extends InputMethodService {
 
     @Override public void onFinishInputView(boolean finishingInput) {
         ativo = false;
+        modo = 0; // saiu do campo/app: na proxima vez volta para as letras
+        emojiCat = 1;
         fecharFlutuante();
         super.onFinishInputView(finishingInput);
     }
