@@ -379,6 +379,7 @@ public class TecladoService extends InputMethodService {
             cantos.add(cv);
             box.addView(cv);
         }
+        silenciar(box);
         popup = new PopupWindow(box, larg[0], ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
         popup.setClippingEnabled(false);
@@ -446,7 +447,17 @@ public class TecladoService extends InputMethodService {
         if (holder == null) return;
         holder.removeAllViews();
         holder.addView(construirTeclado(), new FrameLayout.LayoutParams(-1, -2));
+        silenciar(holder);
         if (modoSug) h.post(rodaSug);
+    }
+
+    /** Desliga o som de clique que o Android toca sozinho nas views, para so tocar o som escolhido no teclado. */
+    void silenciar(View v) {
+        v.setSoundEffectsEnabled(false);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) silenciar(g.getChildAt(i));
+        }
     }
 
     // ---------- area de transferencia em balao ----------
@@ -615,6 +626,7 @@ public class TecladoService extends InputMethodService {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
         lp.leftMargin = Math.max(0, Math.min(Math.max(0, clipOverlay.getWidth() - w), a[0] - b[0] - w + ancora.getWidth()));
         lp.topMargin = Math.max(0, a[1] - b[1] + ancora.getHeight());
+        silenciar(m);
         clipOverlay.addView(m, lp);
         clipOverlay.setClickable(true);
         clipOverlay.setOnClickListener(v -> { clipOverlay.removeAllViews(); clipOverlay.setClickable(false); });
@@ -2065,6 +2077,7 @@ public class TecladoService extends InputMethodService {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, hh);
         lp.leftMargin = Math.max(0, Math.min(Math.max(0, overlay.getWidth() - w), a[0] - b[0] - (w - key.getWidth()) / 2));
         lp.topMargin = Math.max(0, a[1] - b[1] - hh - dp(4));
+        silenciar(t);
         overlay.addView(t, lp);
         bolha = t;
     }
@@ -2108,6 +2121,7 @@ public class TecladoService extends InputMethodService {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, hh);
         lp.leftMargin = Math.max(0, Math.min(Math.max(0, overlay.getWidth() - w), a[0] - b[0] + key.getWidth() / 2 - w / 2));
         lp.topMargin = Math.max(0, a[1] - b[1] - hh - dp(6));
+        silenciar(row);
         overlay.addView(row, lp);
         opcoesView = row;
         opcSel = -1;
